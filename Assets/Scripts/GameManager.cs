@@ -804,8 +804,13 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    private readonly HashSet<Unit> combatants = new HashSet<Unit>();
+
     public void SetupDeadUnit(Unit deadUnit)
     {
+        // Unity objects can retain a managed reference after native destruction.
+        if (deadUnit == null) return;
+        combatants.Remove(deadUnit);
         Faction faction = deadUnit.Faction;
         Hex hex = deadUnit.CurHex;
 
@@ -815,6 +820,7 @@ public class GameManager : MonoBehaviour
 
             foreach (LandUnit passenger in ship.Passengers)
             {
+                if (passenger == null) continue;
                 if (hex.UnitsInHex.Contains(passenger))
                     hex.UnitsInHex.Remove(passenger);
 
@@ -834,6 +840,7 @@ public class GameManager : MonoBehaviour
 
     private void ShowMilitaryResultDialog(Unit winner, Unit loser)
     {
+        if (winner == null || loser == null) return;
         Unit playerUnit = null;
 
         if (winner.Faction == playerFaction)
@@ -861,12 +868,26 @@ public class GameManager : MonoBehaviour
         //loser dies animation
         Debug.Log("Animation");
 
-        SetupDeadUnit(loser);
-        ShowMilitaryResultDialog(winner, loser);
+        try
+        {
+            // Render the result while both units still exist. A sunk ship may
+            // already have removed a passenger involved in another event.
+            ShowMilitaryResultDialog(winner, loser);
+            SetupDeadUnit(loser);
+        }
+        finally
+        {
+            combatants.Remove(winner);
+            combatants.Remove(loser);
+        }
     }
 
     public void StartCombat(Unit attacker, Unit defender)
     {
+        if (attacker == null || defender == null || attacker == defender ||
+            combatants.Contains(attacker) || combatants.Contains(defender)) return;
+        combatants.Add(attacker);
+        combatants.Add(defender);
         DialogManager.instance.CombatAnalysisInit(attacker, defender);
 
         if (attacker.Faction == playerFaction || defender.Faction == playerFaction)
