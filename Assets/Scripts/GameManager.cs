@@ -315,6 +315,7 @@ public class GameManager : MonoBehaviour
 
     public void SelectPlayerUnit(Unit unit)
     {
+        if (unit is LandUnit passenger) passenger.SyncWithTransport();
         if (curUnit != null)
         {
             ClearToggleBorder(curUnit);
@@ -742,7 +743,10 @@ public class GameManager : MonoBehaviour
 
         Debug.Log($"Position: {hex.Pos}");
 
+        if (ship.CurHex != null) ship.CurHex.UnitsInHex.Remove(ship);
         ship.SetupPosition(hex);
+        if (!hex.UnitsInHex.Contains(ship)) hex.UnitsInHex.Add(ship);
+        foreach (var passenger in ship.Passengers) passenger.SyncWithTransport();
         ship.gameObject.SetActive(true);
         ship.gameObject.transform.position = ship.CurPos;
 

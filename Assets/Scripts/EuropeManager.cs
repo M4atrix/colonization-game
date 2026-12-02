@@ -95,7 +95,7 @@ public class EuropeManager : MonoBehaviour
                 //Passenger arrives Europe
                 foreach (LandUnit passenger in shipInTransit.Ship.Passengers)
                 {
-                    passenger.UnitStatus = UnitStatus.None;
+                    passenger.ArriveAtEurope();
                     landUnitsInEurope.Add(passenger);
                 }
                 shipInTransit.Ship.Passengers.Clear();

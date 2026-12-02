@@ -124,7 +124,7 @@ public class LandUnit : Unit
     {
         unitStatus = UnitStatus.None;
         gameObject.transform.parent = faction.UnitParent.transform;
-        transportShip.Passengers.Remove(this);
+        if (transportShip != null) transportShip.Passengers.Remove(this);
         transportShip = null;
     }
 
@@ -195,13 +195,14 @@ public class LandUnit : Unit
 
     public override void PrepareMoveToHex(Hex targetHex) //Begin to move by RC or AI auto movement
     {
-        //Debug.Log($"{unitName}:walks");
+        SyncWithTransport();
+        if (targetHex == null || curHex == null || isMoving || targetHex.MoveCost > movePoint) return;
 
         if (targetHex.HexType != HexType.Ocean)
         {
             base.PrepareMoveToHex(targetHex);
 
-            if (unitStatus == UnitStatus.OnBoard)
+            if (isMoving && transportShip != null)
                 MakeLandFall();
         }
         else if (gameMgr.CheckIfHexHasOurShipToBoard(targetHex))
@@ -216,10 +217,32 @@ public class LandUnit : Unit
 
     public void BoardingShip(NavalUnit ship)
     {
-        ship.Passengers.Add(this);
+        if (!ship.Passengers.Contains(this)) ship.Passengers.Add(this);
         transportShip = ship;
         gameObject.transform.parent = ship.PassengerParent.transform;
         unitStatus = UnitStatus.OnBoard;
+        SyncWithTransport();
+    }
+
+    public void SyncWithTransport()
+    {
+        if (transportShip == null || transportShip.CurHex == null) return;
+        if (curHex != null) curHex.UnitsInHex.Remove(this);
+        SetupPosition(transportShip.CurHex);
+        transform.position = curHex.Pos;
+        if (!curHex.UnitsInHex.Contains(this)) curHex.UnitsInHex.Add(this);
+        if (!transportShip.Passengers.Contains(this)) transportShip.Passengers.Add(this);
+        unitStatus = UnitStatus.OnBoard;
+    }
+
+    public void ArriveAtEurope()
+    {
+        if (curHex != null) curHex.UnitsInHex.Remove(this);
+        curHex = null;
+        transportShip = null;
+        transform.SetParent(faction.UnitParent.transform, true);
+        unitStatus = UnitStatus.None;
+        gameObject.SetActive(false);
     }
 
     public override void StayOnHex(Hex hex)
