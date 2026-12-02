@@ -342,6 +342,7 @@ public class GameManager : MonoBehaviour
 
     public bool CheckIfHexIsAdjacent(Hex centerHex, Hex targetHex)
     {
+        if (centerHex == null || targetHex == null) return false;
         List<Hex> adjHexes = HexCalculator.GetHexAround(allHexes, centerHex);
 
         return (adjHexes.Contains(targetHex)) ? true : false;

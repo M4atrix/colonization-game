@@ -227,6 +227,9 @@ public class Hex : MonoBehaviour, IPointerClickHandler
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        // Ships in Europe and removed units have no map position to move from.
+        if (gameMgr == null || !gameMgr.PlayerTurn || gameMgr.CurUnit == null ||
+            gameMgr.CurUnit.CurHex == null || gameMgr.CurUnit.Faction != gameMgr.PlayerFaction) return;
         if (eventData.button == PointerEventData.InputButton.Right)
         {
             //Debug.Log($"Right Click-Hex:{x}, {y}");

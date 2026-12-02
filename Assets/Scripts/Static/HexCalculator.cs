@@ -15,8 +15,9 @@ public static class HexCalculator
 {
     public static Hex FindHexByDir(Hex center, HexDirection dir, Hex[,] hexes)
     {
-        int width = GameManager.WIDTH;
-        int height = GameManager.HEIGHT;
+        if (center == null || hexes == null) return null;
+        int width = hexes.GetLength(0);
+        int height = hexes.GetLength(1);
 
         Hex hexResult = null;
 

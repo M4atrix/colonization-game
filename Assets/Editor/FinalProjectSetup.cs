@@ -78,6 +78,8 @@ public static class FinalProjectSetup
             if(character!=null){character.sprite=Sprite("Portraits/"+portraits[i]);character.preserveAspect=true;character.color=Color.white;}
             foreach(var im in obj.GetComponentsInChildren<Image>(true))if(im!=character && (im.name.EndsWith("Panel")||im.gameObject==obj)){im.sprite=null;im.color=Ink;}
         }
+        foreach(var dialog in UnityEngine.Object.FindObjectsByType<Dialog>(FindObjectsInactive.Include,FindObjectsSortMode.None))dialog.ApplyPortraitLayout();
+        Camera.main.backgroundColor=Color.black;
         Event("NewLandPanel","04_discovery");Event("LandFirstTimePanel","05_first_landing");
         var manager=UnityEngine.Object.FindFirstObjectByType<GameManager>();if(manager.GetComponent<AssignmentControls>()==null)manager.gameObject.AddComponent<AssignmentControls>();
         var managerData=new SerializedObject(manager);managerData.FindProperty("townPrefab").objectReferenceValue=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Town/Town.prefab");managerData.ApplyModifiedPropertiesWithoutUndo();

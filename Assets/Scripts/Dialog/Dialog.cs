@@ -4,6 +4,40 @@ using UnityEngine.UI;
 
 public class Dialog : MonoBehaviour
 {
+    void Awake(){ApplyPortraitLayout();}
+
+    public void ApplyPortraitLayout()
+    {
+        if(charImage==null || notiText==null)return;
+        // Separate portrait, message and choices instead of placing art over
+        // the instructor's differently sized notification panels.
+        Place((RectTransform)transform,null,0,0,1200,620);
+        Place(charImage.rectTransform,transform,-420,0,280,500);
+        charImage.preserveAspect=true;charImage.raycastTarget=false;
+        Place(notiText.rectTransform,transform,170,100,760,340);
+        notiText.enableAutoSizing=true;notiText.fontSizeMin=22;notiText.fontSizeMax=34;
+        notiText.alignment=TextAlignmentOptions.TopLeft;notiText.raycastTarget=false;
+        LayoutChoice(btnYes,-130);LayoutChoice(btnNo,-225);LayoutChoice(btnOkay,-190);
+    }
+    void LayoutChoice(Button button,float y)
+    {
+        if(button==null)return;
+        Place((RectTransform)button.transform,transform,170,y,760,75);
+        foreach(var label in button.GetComponentsInChildren<TMP_Text>(true))
+        {
+            var r=label.rectTransform;r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;
+            r.offsetMin=new Vector2(12,6);r.offsetMax=new Vector2(-12,-6);
+            label.enableAutoSizing=true;label.fontSizeMin=20;label.fontSizeMax=30;
+            label.alignment=TextAlignmentOptions.Center;label.raycastTarget=false;
+        }
+    }
+    static void Place(RectTransform rect,Transform parent,float x,float y,float width,float height)
+    {
+        if(parent!=null)rect.SetParent(parent,false);
+        rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,.5f);
+        rect.anchoredPosition=new Vector2(x,y);rect.sizeDelta=new Vector2(width,height);
+        rect.localScale=Vector3.one;rect.SetAsLastSibling();
+    }
     [SerializeField]
     private TMP_Text notiText;
     public TMP_Text NotiText { get { return notiText; } set { notiText = value; } }
