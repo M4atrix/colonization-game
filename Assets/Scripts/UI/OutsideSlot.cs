@@ -21,7 +21,11 @@ public class OutsideSlot : MonoBehaviour, IDropHandler
     public void OnDrop(PointerEventData eventData)
     {
         GameObject unitObj = eventData.pointerDrag;
-        UnitDrag unitDrag = unitObj.GetComponent<UnitDrag>();
+        UnitDrag unitDrag = unitObj == null ? null : unitObj.GetComponent<UnitDrag>();
+
+        if (unitDrag == null)
+            return;
+
         unitDrag.IconParent = transform;
 
         unitDrag.QuitOldTerrainSlot(); //old slot remove this labor

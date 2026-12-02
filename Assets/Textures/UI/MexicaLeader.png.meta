@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: a15fce5162024799b2e9f84178b74b53
+guid: 25052278c1ae45a893c012b328787e8a
 TextureImporter:
   internalIDToNameTable:
   - first:
@@ -37,7 +37,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 0
+    filterMode: 1
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -103,7 +103,7 @@ TextureImporter:
       name: FreeColonists_0
       rect:
         serializedVersion: 2
-        x: 215
+        x: 343
         y: 92
         width: 338
         height: 808
