@@ -680,8 +680,12 @@ public class GameManager : MonoBehaviour
         year++;
         DialogManager.instance.ToggleAiMoveDialog(true);
 
+        // Ending the turn from the Europe screen keeps the player there; the screen is
+        // rebuilt so ships that arrived or left this turn move to the right list.
+        bool stayInEurope = UIManager.instance.InEurope;
         UIManager.instance.CheckActiveUIPanel();
         EuropeManager.instance.UpdateShipInTransitTurn();
+        if (stayInEurope) UIManager.instance.ToggleEuropePanel(true);
 
         Debug.Log("End Turn");
         playerTurn = false;
