@@ -41,6 +41,9 @@ public class DialogManager : MonoBehaviour
     {
         dialogs[0].gameObject.SetActive(false);
         EuropeManager.instance.AllowToGoToEurope();
+        // Take the player straight to the Europe screen, where the ship now shows
+        // under "Sailing to Europe".
+        if (!UIManager.instance.InEurope) UIManager.instance.ToggleEuropePanel(true);
     }
 
     public void NoGoToEurope()

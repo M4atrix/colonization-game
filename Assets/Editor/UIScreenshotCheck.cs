@@ -103,6 +103,7 @@ public static class UIScreenshotCheck
             }
             else if (step == "europe" && !ui.InEurope) gm.EuropePanel();
             else if (step == "esc") ui.CloseOpenPanel();
+            else if (step == "seas" && gm.CurUnit is NavalUnit ship) EuropeManager.instance.QuestionGoToEurope(ship);
             else if (step == "map")
             {
                 if (ui.InEurope) ui.ToggleEuropePanel(false);
