@@ -56,38 +56,43 @@ public class NavalUnit : Unit
 
     public override void PrepareMoveToHex(Hex targetHex) //Begin to move by RC or AI auto movement
     {
-        base.PrepareMoveToHex(targetHex);
+        if (targetHex == null)
+            return;
 
+        // Ships stay on water, except to dock in one of their own colonies.
+        // (Checked before moving: the old code started the move and then snapped
+        // the ship back, which could also cancel a move already in progress.)
         if (targetHex.HexType != HexType.Ocean)
         {
-            if (targetHex.HasTown)
-            {
-                if (targetHex.Town.Faction != gameMgr.PlayerFaction)
-                    StayOnHex(curHex);
-            }
-            else //No Town
-                StayOnHex(curHex);
+            if (!targetHex.HasTown || targetHex.Town == null || targetHex.Town.Faction != faction)
+                return;
         }
+
+        base.PrepareMoveToHex(targetHex);
     }
 
     public override void StayOnHex(Hex hex)
     {
         base.StayOnHex(hex);
 
+        passengers.RemoveAll(p => p == null);
         foreach (LandUnit passenger in passengers)
         {
             //Remove passenger from old ocean hex
-            passenger.CurHex.UnitsInHex.Remove(passenger);
+            if (passenger.CurHex != null)
+                passenger.CurHex.UnitsInHex.Remove(passenger);
             //Add passenger to new ocean hex
-            hex.UnitsInHex.Add(passenger);
+            if (!hex.UnitsInHex.Contains(passenger))
+                hex.UnitsInHex.Add(passenger);
 
             passenger.CurHex = hex;
             passenger.CurPos = hex.Pos;
+            passenger.transform.position = hex.Pos;
         }
 
         gameMgr.CheckUnmetFaction(this);
 
-        gameMgr.CheckShipToEurope();
+        gameMgr.CheckShipToEurope(this);
 
         if (faction == gameMgr.PlayerFaction)
             gameMgr.CheckIfFoundNewLand(hex);
@@ -100,25 +105,26 @@ public class NavalUnit : Unit
     {
         //Debug.Log($"i:{id}, count:{cargoList.Count}");
 
-        if (cargoList.Count < cargoHoldNum) //a space left
-        {
-            cargoList.Add(new Cargo(newCargo.ProductID, newCargo.Quantity));
-            return 0;
-        }
-        //all cargo taken, check if there is space
-        else if (cargoList[id].ProductID == newCargo.ProductID)
-        {
-            cargoList[id].Quantity += newCargo.Quantity;
-            newCargo.Quantity = 0;
+        if (newCargo == null || newCargo.Quantity <= 0)
+            return newCargo == null ? 0 : newCargo.Quantity;
 
-            if (cargoList[id].Quantity > 100)
-            {
-                int cargoLeft = cargoList[id].Quantity - 100;
-                cargoList[id].Quantity = 100;
-                return cargoLeft;
-            }
+        // Merge into the hold the player dropped on when it already carries this good.
+        if (id >= 0 && id < cargoList.Count && cargoList[id].ProductID == newCargo.ProductID && cargoList[id].Quantity < 100)
+        {
+            int room = 100 - cargoList[id].Quantity;
+            int moved = Mathf.Min(room, newCargo.Quantity);
+            cargoList[id].Quantity += moved;
+            return newCargo.Quantity - moved;
         }
-        //Debug.Log("Added Cargo");
+
+        if (cargoList.Count + passengers.Count < cargoHoldNum) //a space left (passengers use holds too)
+        {
+            int load = Mathf.Min(100, newCargo.Quantity);
+            cargoList.Add(new Cargo(newCargo.ProductID, load));
+            return newCargo.Quantity - load;
+        }
+
+        //all holds taken (by other goods or passengers): nothing loaded
         return newCargo.Quantity;
     }
 }

@@ -162,7 +162,16 @@ public class UIManager : MonoBehaviour
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
-        
+        UIPolish.Apply(townPanel, europePanel);
+    }
+
+    // Esc closes whichever full-screen panel is open (same as its Close button).
+    public void CloseOpenPanel()
+    {
+        GameObject panel = townPanel.activeSelf ? townPanel : (inEurope ? europePanel : null);
+        Transform exit = panel == null ? null : panel.transform.Find("NamePanel/ExitButton");
+        Button button = exit == null ? null : exit.GetComponent<Button>();
+        if (button != null && button.interactable) button.onClick.Invoke();
     }
 
     // Update is called once per frame
@@ -252,13 +261,49 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    // Workers in production buildings used to vanish from the colony screen after it
+    // was reopened; they are now shown inside their building again.
+    public void SetupUnitDragWorkingInWorkshops()
+    {
+        Town town = GameManager.instance.CurTown;
+        TownWorkshops works = town == null ? null : town.GetComponent<TownWorkshops>();
+        WorkshopBoard board = FindAnyObjectByType<WorkshopBoard>(FindObjectsInactive.Include);
+        if (works == null || board == null) return;
+
+        board.EnsureBuilt();
+        for (int i = 0; i < works.Workers.Length; i++)
+        {
+            LandUnit worker = works.Workers[i];
+            Transform cell = board.GetCell(i);
+            if (worker == null || cell == null) continue;
+
+            GameObject unitObj = Instantiate(unitDragPrefab, cell);
+            allUnitDrags.Add(unitObj);
+            UnitDrag unitDrag = unitObj.GetComponent<UnitDrag>();
+            unitDrag.UnitInit(worker);
+            unitDrag.IconParent = cell;
+            RectTransform rt = unitObj.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = rt.anchorMax = new Vector2(0.82f, 0.72f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(64, 64);
+            }
+        }
+        board.Refresh();
+    }
+
     public void ToggleTownPanel(bool show)
     {
         if (show == false)
         {
             DestroyOldUnitDrag();
             RemoveAllYieldIcons();
-            HideUnitWorkInTown(GameManager.instance.CurTown.CurHex);
+            if (GameManager.instance.CurTown != null && GameManager.instance.CurTown.CurHex != null)
+                HideUnitWorkInTown(GameManager.instance.CurTown.CurHex);
+            blockImage.SetActive(false);
+            professionPanel.SetActive(false);
+            orderPanel.SetActive(false);
             DestroyAllShipIcons();
             DisableAllCargoSlots(cargoSlots);
             DeleteAllCargoDragsInSlots(cargoSlots);
@@ -279,9 +324,11 @@ public class UIManager : MonoBehaviour
 
         //Working Workers
         SetupUnitDragWorkingInTerrain();
+        SetupUnitDragWorkingInWorkshops();
         SetupYieldInTerrain();
 
         //Town Info
+        UIPolish.SetTownTitle(townPanel, GameManager.instance.CurTown);
         UpdateTotalFoodIcons();
         SetupStockSlots(curHex);
 
@@ -358,6 +405,11 @@ public class UIManager : MonoBehaviour
         UpdateLabelQuestionText();
         UpdateButtonTextsYield();
 
+        // These rows have light backgrounds, unlike the dark town panels.
+        foreach (var button in professionPanel.GetComponentsInChildren<Button>(true))
+            foreach (var label in button.GetComponentsInChildren<TMP_Text>(true))
+                label.color = new Color32(20, 65, 100, 255);
+
         blockImage.SetActive(true);
         professionPanel.SetActive(true);
     }
@@ -372,7 +424,7 @@ public class UIManager : MonoBehaviour
         blockImage.SetActive(false);
         professionPanel.SetActive(false);
 
-        if (currentSlot.Hex.YieldID == 0)
+        if (currentSlot != null && currentSlot.Hex != null && currentSlot.Hex.YieldID == 0)
             UpdateTotalFoodIcons();
     }
 
@@ -499,6 +551,12 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    public void RefreshEuropeStockTexts()
+    {
+        foreach (StockSlot slot in stockSlotsEurope)
+            if (slot != null) slot.UpdateEuropeText();
+    }
+
     public void SetupStockSlotsEurope()
     {
         for (int i = 0; i < stockSlotsEurope.Length; i++)
@@ -574,6 +632,10 @@ public class UIManager : MonoBehaviour
         }
         else
         {
+            // Close the colony properly first; just hiding it left its icons behind,
+            // which were duplicated the next time the colony was opened.
+            if (townPanel.activeSelf && GameManager.instance.CurTown != null)
+                ToggleTownPanel(false);
             townPanel.SetActive(false);
             europePanel.SetActive(true);
             inEurope = true;
@@ -643,12 +705,12 @@ public class UIManager : MonoBehaviour
 
     public void UpdateMoneyText()
     {
-        moneyText.text = $"{GameManager.instance.PlayerFaction.Money}";
+        moneyText.text = $"Gold: {GameManager.instance.PlayerFaction.Money}";
     }
 
     public void UpdateMoneyEuropeText()
     {
-        moneyEuropeText.text = $"{GameManager.instance.PlayerFaction.Money}";
+        moneyEuropeText.text = $"Gold: {GameManager.instance.PlayerFaction.Money}";
     }
 
     private void SetupShipsFromEurope(List<ShipInTransit> shipsToEU)
@@ -737,6 +799,9 @@ public class UIManager : MonoBehaviour
 
     public void ToggleOrderPanel(bool flag)
     {
+        if (flag)
+            foreach (var label in orderPanel.GetComponentsInChildren<TMP_Text>(true))
+                label.color = new Color32(20, 65, 100, 255);
         blockImage.SetActive(flag);
         orderPanel.SetActive(flag);
     }

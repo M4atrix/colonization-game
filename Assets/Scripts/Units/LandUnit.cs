@@ -128,9 +128,16 @@ public class LandUnit : Unit
         transportShip = null;
     }
 
+    private bool CanReceiveOrders()
+    {
+        // Units in Europe, aboard ship or working in a colony have no map orders.
+        return curHex != null && gameObject.activeInHierarchy && !isMoving
+            && (unitStatus == UnitStatus.None || unitStatus == UnitStatus.Fortified);
+    }
+
     public void ClearingLand()
     {
-        if (unitStatus == UnitStatus.Clearing)
+        if (!CanReceiveOrders())
             return;
 
         if (landUnitType != LandUnitType.HardyPioneers)
@@ -141,6 +148,7 @@ public class LandUnit : Unit
         {
             //warning has to be cleared land
             Debug.Log("Must be on Forest");
+            DialogManager.instance.ShowColonyMessage("There is no forest to clear here. Move your <color=yellow>Hardy Pioneers</color> onto a forested hex first.");
         }
         else if (toolsNum < 20)
         {
@@ -153,17 +161,27 @@ public class LandUnit : Unit
             Debug.Log("Clearing");
             unitStatus = UnitStatus.Clearing;
             toolsNum -= 20;
+            movePoint = 0; // the work takes the rest of the turn
             ChangeStatusIcon();
         }
     }
 
+    // Any European colonist may found a colony; Hardy Pioneers spend 20 tools to do it
+    // (previously only pioneers could, so the player was capped at ~5 colonies forever).
+    public bool CanFoundColony
+    {
+        get { return landUnitType != LandUnitType.PlainIndians && landUnitType != LandUnitType.TropicalIndians; }
+    }
+
     public void BuildSettlement()
     {
-        if (unitStatus == UnitStatus.Building || curHex.HasTown)
+        if (!CanReceiveOrders() || curHex.HasTown)
             return;
 
-        if (landUnitType != LandUnitType.HardyPioneers)
+        if (!CanFoundColony)
             return;
+
+        bool pioneer = landUnitType == LandUnitType.HardyPioneers;
 
         Debug.Log("Build Settlement");
 
@@ -173,7 +191,7 @@ public class LandUnit : Unit
             Debug.Log("Must be on Cleared Land");
             uiMgr.ShowColonyClearLandText();
         }
-        else if (toolsNum < 20)
+        else if (pioneer && toolsNum < 20)
         {
             //warning not enough tools
             Debug.Log("Not enough tools");
@@ -188,7 +206,8 @@ public class LandUnit : Unit
         {
             Debug.Log("Building");
             unitStatus = UnitStatus.Building;
-            toolsNum -= 20;
+            if (pioneer) toolsNum -= 20;
+            movePoint = 0;
             ChangeStatusIcon();
         }
     }
@@ -196,7 +215,8 @@ public class LandUnit : Unit
     public override void PrepareMoveToHex(Hex targetHex) //Begin to move by RC or AI auto movement
     {
         SyncWithTransport();
-        if (targetHex == null || curHex == null || isMoving || targetHex.MoveCost > movePoint) return;
+        if (targetHex == null || curHex == null || isMoving || !HasEnoughMoves(targetHex)) return;
+        if (unitStatus == UnitStatus.WorkInField || unitStatus == UnitStatus.WorkInTown || unitStatus == UnitStatus.Hidden) return;
 
         if (targetHex.HexType != HexType.Ocean)
         {
@@ -205,14 +225,11 @@ public class LandUnit : Unit
             if (isMoving && transportShip != null)
                 MakeLandFall();
         }
-        else if (gameMgr.CheckIfHexHasOurShipToBoard(targetHex))
+        else if (transportShip == null && gameMgr.CheckIfHexHasShipToBoard(targetHex, faction))
         {
             base.PrepareMoveToHex(targetHex);
         }
-        else
-        {
-            StayOnHex(curHex);
-        }
+        // otherwise: water with no friendly ship - the order is simply ignored
     }
 
     public void BoardingShip(NavalUnit ship)
@@ -260,8 +277,11 @@ public class LandUnit : Unit
         if (hex.HexType != HexType.Ocean)
             return; //after this will be boarding ship process
 
+        if (transportShip != null)
+            return; //already aboard
+
         //Check again if this ship can be boarded
-        NavalUnit ship = gameMgr.CheckIfHexHasOurShipToBoard(hex);
+        NavalUnit ship = gameMgr.CheckIfHexHasShipToBoard(hex, faction);
 
         if (ship != null)
             BoardingShip(ship);

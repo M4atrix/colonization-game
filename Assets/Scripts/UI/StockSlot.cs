@@ -52,32 +52,34 @@ public class StockSlot : MonoBehaviour, IDropHandler
     public void OnDrop(PointerEventData eventData)
     {
         GameObject obj = eventData.pointerDrag;
-        CargoDrag cargoDrag = obj.GetComponent<CargoDrag>();
+        CargoDrag cargoDrag = obj == null ? null : obj.GetComponent<CargoDrag>();
 
-        if (cargoDrag == null)
+        if (cargoDrag == null || cargoDrag.Cargo == null)
             return;
 
         if (cargoDrag.Cargo.ProductID != productId)
             return;
 
-        UpdateQuantityStock(cargoDrag.Cargo.Quantity);
+        int soldQuantity = cargoDrag.Cargo.Quantity;
+        int bid = uiMgr.InEurope ? EUMgr.EuropeStocks[productId].BidPrice : 0; // price before the sale moves it
+
+        UpdateQuantityStock(soldQuantity);
 
         cargoDrag.RemoveCargoListFromShip();
+        cargoDrag.MarkDelivered();
 
         if (uiMgr.InEurope)
         {
             uiMgr.UpdateCargoSlots(cargoDrag.Ship, uiMgr.CargoSlotsEurope);
             AssignmentStory.ShowOnce("07_first_trade");
             //Sell to market
-            gameMgr.PlayerFaction.Money +=
-                cargoDrag.Cargo.Quantity * EUMgr.EuropeStocks[productId].BidPrice;
+            gameMgr.PlayerFaction.Money += soldQuantity * bid;
+            EUMgr.RecordSale(productId, soldQuantity, soldQuantity * bid);
 
             uiMgr.UpdateMoneyEuropeText();
 
             EUMgr.UpdateEuropePrice(productId);
-
-            stockText.text =
-                $"{EUMgr.EuropeStocks[productId].BidPrice}/{EUMgr.EuropeStocks[productId].AskPrice}";
+            uiMgr.RefreshEuropeStockTexts();
         }
         else
         {
@@ -119,7 +121,14 @@ public class StockSlot : MonoBehaviour, IDropHandler
 
     public void UpdateStockText()
     {
-        stockText.text = town.Warehouse[productId].ToString();
+        if (town != null)
+            stockText.text = town.Warehouse[productId].ToString();
+    }
+
+    public void UpdateEuropeText()
+    {
+        if (EUMgr == null) return;
+        stockText.text = $"{EUMgr.EuropeStocks[productId].BidPrice}/{EUMgr.EuropeStocks[productId].AskPrice}";
     }
 
     public void UpdateQuantityStock(int n)

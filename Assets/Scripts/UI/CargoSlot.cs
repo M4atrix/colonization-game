@@ -1,4 +1,3 @@
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -51,37 +50,64 @@ public class CargoSlot : MonoBehaviour, IDropHandler
     public void OnDrop(PointerEventData eventData)
     {
         //Debug.Log($"Drop on Slot:{holdId}");
-
-        if (ship.CargoList.Count > holdId)//there's something in this hold
-        {
-            if (ship.CargoList[holdId].Quantity >= 100)
-                return;
-        }
-        GameObject obj = eventData.pointerDrag;
-        StockDrag stockDrag = obj.GetComponent<StockDrag>();
-
-        if (stockDrag == null)
+        if (ship == null)
             return;
 
-        /*cargoDrag.IconParent = transform;
-        cargoObj.transform.position = transform.position;*/
+        GameObject obj = eventData.pointerDrag;
+        StockDrag stockDrag = obj == null ? null : obj.GetComponent<StockDrag>();
 
-        int cargoLeft = ship.AddCargo(holdId, stockDrag.Cargo);
-        
+        if (stockDrag == null || stockDrag.Cargo == null || stockDrag.Cargo.Quantity <= 0)
+            return; // dragging an empty warehouse slot used to waste a whole hold
+
+        Cargo offer = stockDrag.Cargo;
+        int productId = offer.ProductID;
+        int price = 0;
+
         if (uiMgr.InEurope)
         {
-            uiMgr.UpdateCargoSlots(ship, uiMgr.CargoSlotsEurope);
-            //Buy from market
-            gameMgr.PlayerFaction.Money -=
-                stockDrag.Cargo.Quantity * EUMgr.EuropeStocks[stockDrag.Cargo.ProductID].AskPrice;
-
-            uiMgr.UpdateMoneyEuropeText();
-
-            EUMgr.UpdateEuropePrice(stockDrag.Cargo.ProductID);
+            // Only buy what the player can actually pay for (money could go negative).
+            price = EUMgr.EuropeStocks[productId].AskPrice;
+            if (price > 0)
+            {
+                int affordable = gameMgr.PlayerFaction.Money / price;
+                if (affordable <= 0)
+                {
+                    DialogManager.instance.ShowTradeMessage("You cannot afford any <color=yellow>" +
+                        gameMgr.ProductData[productId].productName + "</color>.");
+                    return;
+                }
+                if (affordable < offer.Quantity)
+                {
+                    // Return the part we cannot pay for to the market right away.
+                    Cargo partial = new Cargo(productId, affordable);
+                    int notLoaded = ship.AddCargo(holdId, partial);
+                    int bought = affordable - notLoaded;
+                    offer.Quantity -= bought;
+                    PayAndRefresh(productId, bought, price);
+                    return;
+                }
+            }
         }
+
+        int cargoLeft = ship.AddCargo(holdId, offer);
+        int loaded = offer.Quantity - cargoLeft;
+
+        if (uiMgr.InEurope)
+            PayAndRefresh(productId, loaded, price);
         else
             uiMgr.UpdateCargoSlots(ship, uiMgr.CargoSlots);
 
-        stockDrag.Cargo.Quantity = cargoLeft;
+        // Whatever did not fit is returned to the warehouse/market by StockDrag.OnEndDrag.
+        offer.Quantity = cargoLeft;
+    }
+
+    private void PayAndRefresh(int productId, int bought, int price)
+    {
+        uiMgr.UpdateCargoSlots(ship, uiMgr.CargoSlotsEurope);
+        // Pay only for the goods that were actually loaded (used to charge the full drag).
+        gameMgr.PlayerFaction.Money -= bought * price;
+        uiMgr.UpdateMoneyEuropeText();
+        EUMgr.RecordPurchase(productId, bought);
+        // Market price is recalculated in StockDrag.OnEndDrag once unsold goods are returned.
     }
 }

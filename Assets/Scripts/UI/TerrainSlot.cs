@@ -70,13 +70,18 @@ public class TerrainSlot : MonoBehaviour, IDropHandler
 
     public void OnDrop(PointerEventData eventData)
     {
-        if (hex == null || centerHex || hex.Labor != null)
+        if (hex == null || centerHex || hex.Labor != null || hex.HasTown)
             return;
 
         GameObject unitObj = eventData.pointerDrag;
-        UnitDrag unitDrag = unitObj.GetComponent<UnitDrag>();
+        UnitDrag unitDrag = unitObj == null ? null : unitObj.GetComponent<UnitDrag>();
 
-        if (unitDrag == null)
+        if (unitDrag == null || unitDrag.LandUnit == null)
+            return;
+
+        // Land owned by an unfriendly unit cannot be worked.
+        Unit occupant = HexCalculator.CheckIfThisHexHasOtherFactionUnit(hex, unitDrag.LandUnit.Faction);
+        if (occupant != null)
             return;
 
         unitDrag.QuitOldTerrainSlot(); //old slot remove this labor
@@ -93,11 +98,20 @@ public class TerrainSlot : MonoBehaviour, IDropHandler
 
     public void HexSlotInit(Hex hexData)
     {
-        if (hexData != null)
+        forestImage.gameObject.SetActive(false);
+        townImage.gameObject.SetActive(false);
+
+        // Colonies on the map edge have fewer than 6 neighbours: the slot must not keep
+        // showing (and letting units work) the hex of the previously opened colony.
+        hex = hexData;
+        terrainImage.enabled = hexData != null;
+        if (hexData == null)
         {
-            forestImage.gameObject.SetActive(false);
-            townImage.gameObject.SetActive(false);
-            hex = hexData;
+            yieldText.gameObject.SetActive(false);
+            return;
+        }
+
+        {
             terrainImage.sprite = hex.TerrainSprite.sprite;
             SetupNormalYield();
 

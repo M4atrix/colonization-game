@@ -39,18 +39,38 @@ public class CameraController : MonoBehaviour
     {
         MoveByKB();
         ZoomInOut();
+        ClampToMap();
     }
 
     public void MoveByKB()
     {
+        if (moveAction == null) return;
         moveValue = moveAction.ReadValue<Vector2>();
         Vector3 dir = new Vector3(moveValue.x, moveValue.y, 0f);
 
-        transform.position += dir * moveSpeed * Time.deltaTime;
+        // Pan faster when zoomed out so crossing the map does not take forever.
+        float zoomFactor = cam != null ? cam.orthographicSize / 5f : 1f;
+        transform.position += dir * moveSpeed * zoomFactor * Time.deltaTime;
+    }
+
+    // Keep the camera over the map (it could be scrolled off into the void).
+    private void ClampToMap()
+    {
+        GameManager gm = GameManager.instance;
+        if (gm == null || gm.AllHexes == null) return;
+        Hex min = gm.AllHexes[0, 0];
+        Hex max = gm.AllHexes[GameManager.WIDTH - 1, GameManager.HEIGHT - 1];
+        if (min == null || max == null) return;
+
+        Vector3 p = transform.position;
+        p.x = Mathf.Clamp(p.x, Mathf.Min(min.Pos.x, max.Pos.x), Mathf.Max(min.Pos.x, max.Pos.x));
+        p.y = Mathf.Clamp(p.y, Mathf.Min(min.Pos.y, max.Pos.y), Mathf.Max(min.Pos.y, max.Pos.y));
+        transform.position = p;
     }
 
     public void ZoomInOut()
     {
+        if (zoomAction == null) return;
         zoomValue = zoomAction.ReadValue<Vector2>();
         zoomModifier = zoomValue.y * 0.05f;
 

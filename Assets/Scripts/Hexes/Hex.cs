@@ -229,7 +229,8 @@ public class Hex : MonoBehaviour, IPointerClickHandler
     {
         // Ships in Europe and removed units have no map position to move from.
         if (gameMgr == null || !gameMgr.PlayerTurn || gameMgr.CurUnit == null ||
-            gameMgr.CurUnit.CurHex == null || gameMgr.CurUnit.Faction != gameMgr.PlayerFaction) return;
+            gameMgr.CurUnit.CurHex == null || gameMgr.CurUnit.Faction != gameMgr.PlayerFaction
+            || !gameMgr.IsSelectableOnMap(gameMgr.CurUnit) || gameMgr.CurUnit.IsMoving) return;
         if (eventData.button == PointerEventData.InputButton.Right)
         {
             //Debug.Log($"Right Click-Hex:{x}, {y}");
@@ -242,6 +243,9 @@ public class Hex : MonoBehaviour, IPointerClickHandler
                 
                 if (target != null)
                 {
+                    if (!gameMgr.CurUnit.CanAttack(target))
+                        return; // e.g. a soldier can't attack a ship, units can't share a hex with foreigners
+
                     if (target.Faction.AtPeaceWithPlayer == false)//normal attack
                         gameMgr.CurUnit.AttackUnit(target.CurHex, target);
                     else//declare war

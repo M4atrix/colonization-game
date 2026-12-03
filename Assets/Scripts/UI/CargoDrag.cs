@@ -61,18 +61,30 @@ public class CargoDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDra
         transform.position = Mouse.current.position.value;
     }
 
+    // Set by StockSlot when the goods were unloaded/sold. OnEndDrag runs AFTER OnDrop,
+    // and used to add the quantity back to the ship - duplicating goods into the next
+    // hold (or throwing an out-of-range exception when it was the last hold).
+    private bool delivered;
+    public void MarkDelivered() { delivered = true; }
+
     public void OnEndDrag(PointerEventData eventData)
     {
+        uiMgr.ToggleStockDragRaycast(true);
+
+        if (delivered)
+            return;
+
         //Debug.Log("End Drag");
-        transform.SetParent(iconParent);
+        if (iconParent != null)
+        {
+            transform.SetParent(iconParent);
+            transform.position = iconParent.transform.position;
+        }
         image.raycastTarget = true;
-        transform.position = iconParent.transform.position;
 
         //return
-        ship.CargoList[cargoListId].Quantity += cargo.Quantity;
-
-        //Debug.Log("CargoDrag - End Drag - Return");
-        uiMgr.ToggleStockDragRaycast(true);
+        if (ship != null && cargoListId >= 0 && cargoListId < ship.CargoList.Count)
+            ship.CargoList[cargoListId].Quantity += cargo.Quantity;
     }
 
     // Update is called once per frame

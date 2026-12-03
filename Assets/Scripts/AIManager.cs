@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class AIManager : MonoBehaviour
@@ -8,18 +9,6 @@ public class AIManager : MonoBehaviour
     void Awake()
     {
         instance = this;
-    }
-
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        
     }
 
     private void AutoMoveToHex(Unit unit)
@@ -43,36 +32,48 @@ public class AIManager : MonoBehaviour
 
     private IEnumerator EnemyUnitMoves()
     {
-        foreach (Faction faction in GameManager.instance.Factions)
+        GameManager gm = GameManager.instance;
+        foreach (Faction faction in gm.Factions)
         {
-            GameManager.instance.ResetAllUnits(faction);
+            gm.ResetAllUnits(faction);
 
-            if (faction == GameManager.instance.PlayerFaction)
+            if (faction == gm.PlayerFaction)
                 continue;
 
-            for (int i = 0; i < faction.Units.Count; i++)
+            // Iterate over a copy: units can die in combat while we are looping.
+            foreach (Unit unit in new List<Unit>(faction.Units))
             {
-                GameManager.instance.SelectAiUnit(faction.Units[i]);
-
-                if (faction.Units[i].Visible)
-                    CameraController.instance.MoveCamera(faction.Units[i].CurPos);
-
-                if (faction.Units[i].UnitStatus == UnitStatus.OnBoard)
+                if (unit == null || unit.CurHex == null)
                     continue;
-                //Debug.Log("Move");
-                AutoMoveToHex(faction.Units[i]);
 
-                yield return new WaitForSeconds(0.1f);
+                if (unit.UnitStatus == UnitStatus.OnBoard)
+                    continue;
+
+                bool seen = unit.CurHex.Visible;
+                gm.SelectAiUnit(unit);
+
+                if (seen)
+                    CameraController.instance.MoveCamera(unit.CurPos);
+
+                AutoMoveToHex(unit);
+
+                // Only pause for units the player can actually see; the AI turn used to
+                // take 0.1s for each of the ~100 hidden native units.
+                if (seen)
+                    yield return new WaitForSeconds(0.15f);
             }
+            yield return null;
         }
-        GameManager.instance.GameTurn++;
+
+        // Let the last moves finish before handing control back.
+        yield return new WaitForSeconds(0.3f);
+
+        gm.GameTurn++;
         //New Turn Dialog and Focus on Player's unit
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        //Debug.Log("Release Mouse");
-        //Debug.Log("New Turn");
 
-        GameManager.instance.StartNewTurn();
+        gm.StartNewTurn();
     }
 
     public void StartAITurn()
@@ -102,57 +103,35 @@ public class AIManager : MonoBehaviour
         }
         else if (otherUnit.Faction == GameManager.instance.PlayerFaction)//that other unit is player
         {
-            if (unit.Faction.AtPeaceWithPlayer)
-                AIUnitStayOnHex(unit);
-            else
+            if (!unit.Faction.AtPeaceWithPlayer && unit.CanAttack(otherUnit))
                 unit.AttackUnit(anyHex, otherUnit);
+            // at peace: just stay put
         }
-        else //other AI faction's unit in that hex
-        {
-            unit.AttackUnit(anyHex, otherUnit);//attack other AI
-        }
+        // Another AI faction: stay put. Random wandering used to start wars between
+        // every native tribe and European AI, wiping out units all over the map and
+        // spamming the player with battle reports.
     }
 
     private void AIUnitPrepareToMove(Unit unit, Hex targetHex)
     {
-        switch (unit.UnitType)
-        {
-            case UnitType.Land:
-                LandUnit landUnit = (LandUnit)unit;
-                landUnit.PrepareMoveToHex(targetHex);
-                break;
-            case UnitType.Naval:
-                NavalUnit navalUnit = (NavalUnit)unit;
-                navalUnit.PrepareMoveToHex(targetHex);
-                break;
-        }
+        // Virtual dispatch picks the Land/Naval rules.
+        unit.PrepareMoveToHex(targetHex);
     }
 
-    private void AIUnitStayOnHex(Unit unit)
-    {
-        switch (unit.UnitType)
-        {
-            case UnitType.Land:
-                LandUnit landUnit = (LandUnit)unit;
-                landUnit.StayOnHex(landUnit.CurHex);
-                break;
-            case UnitType.Naval:
-                NavalUnit navalUnit = (NavalUnit)unit;
-                navalUnit.StayOnHex(navalUnit.CurHex);
-                break;
-        }
-    }
-
+    // Hostile AI looks for player units in the neighbouring hexes (it used to look only
+    // in its own hex, so it practically never attacked).
     private Unit TryToFindPlayerUnit(Unit unit)
     {
-        Unit otherUnit = HexCalculator.CheckIfThisHexHasOtherFactionUnit(unit.CurHex, unit.Faction);
-
-        if (otherUnit == null)
-            return null;
-
-        if (otherUnit.Faction == GameManager.instance.PlayerFaction)
-            return otherUnit;
-        else
-            return null;
+        Faction player = GameManager.instance.PlayerFaction;
+        foreach (Hex hex in HexCalculator.GetHexAround(GameManager.instance.AllHexes, unit.CurHex))
+        {
+            foreach (Unit other in hex.UnitsInHex)
+            {
+                if (other != null && other.Faction == player && other.UnitStatus != UnitStatus.OnBoard
+                    && unit.CanAttack(other))
+                    return other;
+            }
+        }
+        return null;
     }
 }

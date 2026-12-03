@@ -1,4 +1,4 @@
-# Harbors & Horizons — Final Project
+# Project Colonization — Final Project
 
 Based on the instructor's latest `bu_colonization_demo` project, with artwork from the previous assignments. Open the project in Unity 6000.6.0f1 and run `Assets/Scenes/MainMenu.unity`.
 
@@ -27,6 +27,15 @@ Open a colony and drag an idle land unit onto a production building. At the end 
 | Weaver's House | Cotton → Cloth |
 
 Newly processed goods cannot pass through another workshop until the following turn. Hammers appear in the town's information panel. The remaining nine building icons are displayed as artwork; they do not add new building effects. The instructor's existing field specialist bonus and immigration system are not claimed as new features.
+
+## Additional gameplay
+
+- **Colony growth:** a colony that stores 200 food produces a new Free Colonist (the colony screen shows how many turns remain).
+- **King's request:** sell 100 Sugar, 100 Tobacco and 100 Cotton in Europe to earn a 3000 gold reward. Progress is shown on the map HUD.
+- **Combat:** results are a weighted roll (attacker strength vs. defender strength) instead of "stronger always wins". Defenders get +50% in a settlement and +25% in forest or hills. The combat panel shows the win chance. Attacking ends the unit's turn.
+- **Founding colonies:** any European colonist can found a colony. Hardy Pioneers still pay 20 tools, and they restock tools from the warehouse when they stand in one of your colonies.
+- **Europe market:** prices depend on how far the stock is from its normal level and recover over time. Purchases are limited to what you can afford.
+- **Map HUD:** shows gold, year, the selected unit (moves, strength, tools, cargo) and context buttons. The camera stays within the map and pans faster when zoomed out.
 
 ## Controls
 

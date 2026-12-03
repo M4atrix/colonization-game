@@ -86,7 +86,7 @@ public static class FinalProjectSetup
         foreach(var sc in UnityEngine.Object.FindObjectsByType<CanvasScaler>(FindObjectsInactive.Include,FindObjectsSortMode.None)){sc.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;sc.referenceResolution=new Vector2(1920,1080);sc.matchWidthOrHeight=.5f;}
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());EditorSceneManager.SaveOpenScenes();
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene("Assets/Scenes/MainMenu.unity",true),new EditorBuildSettingsScene("Assets/Scenes/SelectNation.unity",true),new EditorBuildSettingsScene("Assets/Scenes/Map01.unity",true)};
-        PlayerSettings.productName="Harbors & Horizons";PlayerSettings.companyName="College Project";
+        PlayerSettings.productName="Project Colonization";PlayerSettings.companyName="College Project";
         PlayerSettings.defaultScreenWidth=1920;PlayerSettings.defaultScreenHeight=1080;PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
         ValidateProduction();AssetDatabase.SaveAssets();Debug.Log("FINAL_SETUP_SUCCESS");
     }
@@ -111,7 +111,7 @@ public static class FinalProjectSetup
     [MenuItem("Assignment/Build Windows Game")]
     public static void Build()
     {
-        var result=BuildPipeline.BuildPlayer(EditorBuildSettings.scenes,"../../builds/HarborsAndHorizons/HarborsAndHorizons.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
+        var result=BuildPipeline.BuildPlayer(EditorBuildSettings.scenes,"../../builds/ProjectColonization/ProjectColonization.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
         if(result.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new Exception("Build failed");Debug.Log("FINAL_BUILD_SUCCESS");
     }
 }

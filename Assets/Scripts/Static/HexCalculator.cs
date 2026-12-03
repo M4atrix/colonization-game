@@ -209,7 +209,7 @@ public static class HexCalculator
         {
             //Debug.Log("Left");
             directions.Add(HexDirection.Left);
-            directions.Add(HexDirection.BottomRight);
+            directions.Add(HexDirection.TopLeft);
             directions.Add(HexDirection.BottomLeft);
             return directions;
         }
@@ -224,13 +224,26 @@ public static class HexCalculator
         if (destinationHex == currentHex)
             return null;
 
+        if (currentHex == null)
+            return null;
+
         List<HexDirection> directions = GetHexDirectionList(currentHex, destinationHex);
+        if (directions == null)
+            return null;
 
         List<Hex> hexesAround = new List<Hex>();
 
         foreach (HexDirection dir in directions)
         {
             Hex hex = FindHexByDir(currentHex, dir, allHexes);
+            if (hex == null)
+                continue; // off the map edge (used to throw NullReferenceException)
+
+            // Don't path into hexes occupied by another faction or into foreign towns.
+            if (CheckIfThisHexHasOtherFactionUnit(hex, unit.Faction) != null)
+                continue;
+            if (hex.HasTown && hex.Town != null && hex.Town.Faction != unit.Faction)
+                continue;
 
             if (unit.UnitType == UnitType.Naval && hex.HexType == HexType.Ocean)
                 hexesAround.Add(hex);
@@ -242,7 +255,7 @@ public static class HexCalculator
 
         foreach (Hex hex in hexesAround)
         {
-            if (hex.MoveCost < unit.MovePoint)
+            if (unit.HasEnoughMoves(hex))
                 return hex;
         }
 
@@ -251,9 +264,12 @@ public static class HexCalculator
 
     public static Unit CheckIfThisHexHasOtherFactionUnit(Hex hex, Faction faction)
     {
+        if (hex == null)
+            return null;
+
         foreach (Unit u in hex.UnitsInHex)
         {
-            if (u.Faction != faction)
+            if (u != null && u.Faction != faction)
                 return u;
         }
         return null;

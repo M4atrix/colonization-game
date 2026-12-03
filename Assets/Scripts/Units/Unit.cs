@@ -128,16 +128,17 @@ public class Unit : MonoBehaviour, IPointerClickHandler
 
         if (Keyboard.current.enterKey.wasPressedThisFrame)
         {
-            if (this == gameMgr.CurUnit && curHex.HasTown)
-            {
-                if (curHex.Town != null)
-                    gameMgr.SetupCurrentTown(curHex.Town);
-            }
+            if (this == gameMgr.CurUnit && curHex != null && curHex.HasTown
+                && curHex.Town != null && curHex.Town.Faction == gameMgr.PlayerFaction)
+                gameMgr.SetupCurrentTown(curHex.Town);
         }
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (gameMgr == null)
+            return;
+
         //Debug.Log("Mouse Click");
         if (eventData.button == PointerEventData.InputButton.Left)
         {
@@ -149,6 +150,11 @@ public class Unit : MonoBehaviour, IPointerClickHandler
 
         if (eventData.button == PointerEventData.InputButton.Right)
         {
+            Unit cur = gameMgr.CurUnit;
+            if (!gameMgr.PlayerTurn || cur == null || cur.Faction != gameMgr.PlayerFaction
+                || !gameMgr.IsSelectableOnMap(cur) || cur.IsMoving)
+                return;
+
             if (gameMgr.CheckIfHexIsAdjacent(gameMgr.CurUnit.CurHex, curHex))
             {
                 if (faction == gameMgr.PlayerFaction)//same side unit
@@ -157,7 +163,7 @@ public class Unit : MonoBehaviour, IPointerClickHandler
                 {
                     Debug.Log($"{gameMgr.CurUnit} Attacks {unitName}");
 
-                    if (curHex.MoveCost > gameMgr.CurUnit.MovePoint)
+                    if (!gameMgr.CurUnit.CanAttack(this))
                         return;
 
                     if (faction.AtPeaceWithPlayer == false)//normal attack
@@ -199,12 +205,39 @@ public class Unit : MonoBehaviour, IPointerClickHandler
         flagSprite.sortingOrder = 3;
     }
 
+    // A unit may always spend its whole turn to enter a costly hex (forest, hills,
+    // mountains) - otherwise colonists could get permanently stuck.
+    public bool HasEnoughMoves(Hex target)
+    {
+        if (target == null || movePoint <= 0) return false;
+        return target.MoveCost <= movePoint || movePoint == movePointMax;
+    }
+
+    // Land units fight on land, ships fight ships.
+    public bool CanAttack(Unit defender)
+    {
+        if (defender == null || defender.CurHex == null || curHex == null || movePoint <= 0) return false;
+        if (defender.Faction == faction) return false;
+        // Colonists working fields/buildings or sitting aboard a ship are not field targets.
+        if (defender.UnitStatus == UnitStatus.WorkInField || defender.UnitStatus == UnitStatus.WorkInTown
+            || defender.UnitStatus == UnitStatus.OnBoard || defender.UnitStatus == UnitStatus.Hidden) return false;
+        bool targetOnWater = defender.CurHex.HexType == HexType.Ocean;
+        if (unitType == UnitType.Land && (targetOnWater || defender.UnitType == UnitType.Naval)) return false;
+        if (unitType == UnitType.Naval && defender.UnitType != UnitType.Naval) return false;
+        if (unitType == UnitType.Land && unitStatus == UnitStatus.OnBoard) return false;
+        return true;
+    }
+
     public virtual void PrepareMoveToHex(Hex target) //Begin to move by RC or AI auto movement
     {
         //Debug.Log($"MoveCost-{target.MoveCost}");
         //Debug.Log($"UnitMovementP-{movePoint}");
 
-        if (target.MoveCost > movePoint)
+        if (target == null || curHex == null || isMoving || !HasEnoughMoves(target))
+            return;
+
+        // Units cannot walk into another faction's colony or village.
+        if (target.HasTown && target.Town != null && target.Town.Faction != faction)
             return;
 
         isMoving = true;
@@ -249,7 +282,7 @@ public class Unit : MonoBehaviour, IPointerClickHandler
 
         if (curPos == targetHex.Pos) //Reach Destination
         {
-            movePoint -= targetHex.MoveCost;
+            movePoint = Mathf.Max(0, movePoint - targetHex.MoveCost);
             StayOnHex(targetHex);
 
             if (faction == gameMgr.PlayerFaction)
@@ -263,7 +296,7 @@ public class Unit : MonoBehaviour, IPointerClickHandler
         //Debug.Log($"UnitMovementP-{movePoint}");
         //Debug.Log("Attack");
 
-        if (target.MoveCost > movePoint)
+        if (!CanAttack(defender))
             return;
 
         //isMoving = true;
@@ -311,7 +344,13 @@ public class Unit : MonoBehaviour, IPointerClickHandler
         nextHex = HexCalculator.FindNextHexToGo(this, CurHex, destinationHex, gameMgr.AllHexes);
 
         if (nextHex == null)
+        {
+            // Arrived, or blocked even with a full turn of moves: give up the order so
+            // the unit is not frozen forever (AI ships used to get stuck at the coast).
+            if (curHex == destinationHex || movePoint == movePointMax)
+                destinationHex = null;
             return;
+        }
 
         PrepareMoveToHex(nextHex);
     }

@@ -166,6 +166,9 @@ public class GameManager : MonoBehaviour
 
         if (Keyboard.current.eKey.wasPressedThisFrame)
             EuropePanel();
+
+        if (Keyboard.current.escapeKey.wasPressedThisFrame)
+            UIManager.instance.CloseOpenPanel();
     }
 
     private void GenerateAllHexes()
@@ -325,7 +328,8 @@ public class GameManager : MonoBehaviour
                 curUnit.gameObject.SetActive(false);
         }
 
-        if (unit.UnitType == UnitType.Land && unit.UnitStatus != UnitStatus.WorkInField && unit.UnitStatus != UnitStatus.Hidden)
+        if (unit.UnitType == UnitType.Land && unit.UnitStatus != UnitStatus.WorkInField
+            && unit.UnitStatus != UnitStatus.WorkInTown && unit.UnitStatus != UnitStatus.Hidden && unit.CurHex != null)
         {
             unit.gameObject.SetActive(true);
             unit.SetUnitToFrontLayerOrder();
@@ -476,15 +480,40 @@ public class GameManager : MonoBehaviour
             return -1;
     }
 
+    // A unit can be commanded on the map only when it is physically there and not
+    // busy in a colony, waiting in Europe, or sailing to/from Europe.
+    public bool IsSelectableOnMap(Unit unit)
+    {
+        if (unit == null || unit.CurHex == null) return false;
+        if (unit.UnitStatus == UnitStatus.Hidden || unit.UnitStatus == UnitStatus.WorkInField
+            || unit.UnitStatus == UnitStatus.WorkInTown) return false;
+        if (unit.UnitType == UnitType.Naval && !unit.gameObject.activeSelf) return false;
+        return true;
+    }
+
     public void SelectNextPlayerUnit()
     {
-        int i = FindIndexOfCurUnit();
-        i++;
+        int count = playerFaction.Units.Count;
+        if (count == 0) return;
 
-        if (i >= playerFaction.Units.Count)
-            i = 0;
+        int start = FindIndexOfCurUnit();
+        Unit fallback = null;
 
-        SelectPlayerUnit(playerFaction.Units[i]);
+        // Prefer units that still have moves left, then any unit on the map.
+        for (int step = 1; step <= count; step++)
+        {
+            Unit unit = playerFaction.Units[((start < 0 ? -1 : start) + step + count) % count];
+            if (!IsSelectableOnMap(unit)) continue;
+            if (fallback == null) fallback = unit;
+            if (unit.MovePoint > 0 && unit.UnitStatus != UnitStatus.Clearing && unit.UnitStatus != UnitStatus.Building)
+            {
+                SelectPlayerUnit(unit);
+                return;
+            }
+        }
+
+        if (fallback != null)
+            SelectPlayerUnit(fallback);
     }
 
     public void GenerateTown(Faction faction, Hex curHex)
@@ -538,6 +567,9 @@ public class GameManager : MonoBehaviour
         unit.UnitInit(this, UIManager.instance, faction, landUnitData[unitId]);
         unit.SetupPosition(hex);
         unit.ShowHideSprite(show);
+        // Units must be registered on their hex, otherwise they are invisible to
+        // combat, first-contact and boarding checks until their first move.
+        if (!hex.UnitsInHex.Contains(unit)) hex.UnitsInHex.Add(unit);
 
         faction.Units.Add(unit);
     }
@@ -572,18 +604,39 @@ public class GameManager : MonoBehaviour
     {
         if (unit.UnitStatus == UnitStatus.Building)
         {
-            GenerateTown(faction, unit.CurHex);
+            // Another colony may have been founded on/next to this hex meanwhile.
+            if (unit.CurHex != null && !unit.CurHex.HasTown && !CheckIfAroundHexHasTown(unit.CurHex))
+                GenerateTown(faction, unit.CurHex);
             unit.UnitStatus = UnitStatus.None;
             unit.ChangeStatusIcon();
         }
     }
 
+    // Pioneers standing in one of their own colonies restock tools from its warehouse.
+    private void RefillPioneerTools(Unit unit)
+    {
+        if (unit is not LandUnit land || land.LandUnitType != LandUnitType.HardyPioneers) return;
+        if (land.CurHex == null || !land.CurHex.HasTown || land.CurHex.Town == null) return;
+        Town town = land.CurHex.Town;
+        if (town.Faction != land.Faction) return;
+
+        const int toolsId = 14;
+        int need = 100 - land.ToolsNum;
+        int take = Mathf.Min(need, town.Warehouse[toolsId]);
+        if (take <= 0) return;
+        town.Warehouse[toolsId] -= take;
+        land.ToolsNum += take;
+    }
+
     public void ResetAllUnits(Faction faction)
     {
-        foreach (Unit unit in faction.Units)
+        // Copy: founding a colony or other events must not break the iteration.
+        foreach (Unit unit in new List<Unit>(faction.Units))
         {
+            if (unit == null) continue;
             CheckUnitClearingLand(faction, unit);
             CheckUnitBuildingSettlement(faction, unit);
+            RefillPioneerTools(unit);
             unit.MovePoint = unit.MovePointMax;
         }
     }
@@ -595,6 +648,10 @@ public class GameManager : MonoBehaviour
         if (curUnit != null)
             ClearToggleBorder(curUnit);
 
+        // Do not leave red selection rings on every AI unit that acted this turn.
+        if (curAiUnit != null)
+            ClearToggleBorder(curAiUnit);
+
         curAiUnit = unit;
         //UpdateCanGoHex();
 
@@ -604,11 +661,11 @@ public class GameManager : MonoBehaviour
 
     public void SelectPlayerFirstUnit()
     {
-        if (playerFaction.Units.Count > 0)
+        foreach (Unit unit in playerFaction.Units)
         {
-            Unit firstUnit = playerFaction.Units[0];
-            SelectPlayerUnit(firstUnit);
-            CameraController.instance.MoveCamera(firstUnit.CurPos);
+            if (!IsSelectableOnMap(unit)) continue;
+            SelectPlayerUnit(unit);
+            return;
         }
     }
 
@@ -633,12 +690,19 @@ public class GameManager : MonoBehaviour
 
     public NavalUnit CheckIfHexHasOurShipToBoard(Hex hex)
     {
+        return CheckIfHexHasShipToBoard(hex, playerFaction);
+    }
+
+    // Natives must never be able to board a player's ship.
+    public NavalUnit CheckIfHexHasShipToBoard(Hex hex, Faction faction)
+    {
+        if (hex == null) return null;
         foreach (Unit unit in hex.UnitsInHex)
         {
-            if (unit.UnitType == UnitType.Naval && unit.Faction == playerFaction)
+            if (unit != null && unit.UnitType == UnitType.Naval && unit.Faction == faction)
             {
                 NavalUnit ship = (NavalUnit)unit;
-                if (ship.Passengers.Count < ship.CargoHoldNum)
+                if (ship.Passengers.Count + ship.CargoList.Count < ship.CargoHoldNum)
                     return ship;
             }
         }
@@ -647,6 +711,15 @@ public class GameManager : MonoBehaviour
 
     public void SetupCurrentTown(Town town)//setup town panel
     {
+        if (town == null || town.CurHex == null) return;
+
+        // Re-opening/refreshing an open panel must tear down the old icons first,
+        // otherwise every unit, ship and yield icon is duplicated.
+        if (UIManager.instance.TownPanel.activeSelf && curTown != null)
+            UIManager.instance.ToggleTownPanel(false);
+        if (UIManager.instance.InEurope)
+            UIManager.instance.ToggleEuropePanel(false);
+
         curTown = town;
         Hex[] aroundHexes = HexCalculator.GetHexAroundToArray(allHexes, curTown.CurHex);
 
@@ -665,11 +738,33 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    public const int FOOD_FOR_NEW_COLONIST = 200;
+
+    // Colony growth: a colony that stockpiles enough food gives birth to a Free Colonist.
+    private void CheckColonyGrowth()
+    {
+        foreach (Town town in new List<Town>(playerFaction.Towns))
+        {
+            if (town == null || town.CurHex == null) continue;
+            if (town.Warehouse[0] < FOOD_FOR_NEW_COLONIST) continue;
+
+            town.Warehouse[0] -= FOOD_FOR_NEW_COLONIST;
+            GenerateLandUnit(playerFaction, town.CurHex, 0, true);
+            Unit born = playerFaction.Units[playerFaction.Units.Count - 1];
+            if (!town.CurHex.UnitsInHex.Contains(born)) town.CurHex.UnitsInHex.Add(born);
+            born.gameObject.SetActive(false); // shown when selected or in the colony panel
+
+            DialogManager.instance.ShowColonyGrowthText(FOOD_FOR_NEW_COLONIST);
+        }
+    }
+
     public void StartNewTurn()
     {
         playerTurn = true;
+        if (curAiUnit != null) ClearToggleBorder(curAiUnit);
         SelectPlayerFirstUnit();
         AccumulateStockAllTowns();
+        CheckColonyGrowth();
 
         EuropeManager.instance.RandomImmigrantsToNewWorld();
 
@@ -702,7 +797,8 @@ public class GameManager : MonoBehaviour
         {
             if (other.UnitType == UnitType.Land && other.Faction == playerFaction)
             {
-                if (other != thisUnit && (other.UnitStatus != UnitStatus.WorkInField && other.UnitStatus != UnitStatus.OnBoard))
+                if (other != thisUnit && other.UnitStatus != UnitStatus.WorkInField && other.UnitStatus != UnitStatus.OnBoard
+                    && other.UnitStatus != UnitStatus.WorkInTown && other.UnitStatus != UnitStatus.Hidden)
                 {
                     other.gameObject.SetActive(true);
                     return;
@@ -716,23 +812,15 @@ public class GameManager : MonoBehaviour
         UIManager.instance.CheckEuropePanel();
     }
 
-    public void CheckShipToEurope()
+    // Only the player's ship that just arrived on the eastern edge is asked to sail to Europe
+    // (previously any ship, even an AI one, re-triggered the question for every player ship).
+    public void CheckShipToEurope(NavalUnit ship)
     {
-        //Debug.Log("Checking Ship");
-        foreach (Unit unit in playerFaction.Units)
-        {
-            if (unit.UnitType == UnitType.Naval && unit.CurHex != null)
-            {
-                if (unit.CurHex.X == WIDTH - 1)
-                {
-                    NavalUnit ship = (NavalUnit)unit;
-                    CameraController.instance.MoveCamera(unit.CurPos);
+        if (ship == null || ship.Faction != playerFaction || ship.CurHex == null) return;
+        if (ship.CurHex.X != WIDTH - 1) return;
 
-                    //Debug.Log("Go to Europe?");
-                    EuropeManager.instance.QuestionGoToEurope(ship);
-                }
-            }
-        }
+        CameraController.instance.MoveCamera(ship.CurPos);
+        EuropeManager.instance.QuestionGoToEurope(ship);
     }
 
     private void MoveEuropeanShip(NavalUnit ship)
@@ -744,6 +832,8 @@ public class GameManager : MonoBehaviour
         Debug.Log($"Position: {hex.Pos}");
 
         if (ship.CurHex != null) ship.CurHex.UnitsInHex.Remove(ship);
+        ship.UnitStatus = UnitStatus.None; // ships bought in Europe start as Hidden
+        ship.MovePoint = ship.MovePointMax;
         ship.SetupPosition(hex);
         if (!hex.UnitsInHex.Contains(ship)) hex.UnitsInHex.Add(ship);
         foreach (var passenger in ship.Passengers) passenger.SyncWithTransport();
@@ -780,32 +870,35 @@ public class GameManager : MonoBehaviour
         DialogManager.instance.ToggleCombatPanel(true);
     }
 
+    // Defender gets +50% in its own colony/village and +25% in forest or hills.
+    public static float GetCombatStrength(Unit unit, bool defending)
+    {
+        float str = Mathf.Max(1, unit.Strength);
+        if (!defending || unit.CurHex == null) return str;
+        if (unit.CurHex.HasTown) str *= 1.5f;
+        else if (unit.CurHex.HasForest || unit.CurHex.HexType == HexType.Hills) str *= 1.25f;
+        return str;
+    }
+
+    public static float GetWinChance(Unit attacker, Unit defender)
+    {
+        float a = GetCombatStrength(attacker, false);
+        float d = GetCombatStrength(defender, true);
+        return a / (a + d);
+    }
+
+    // Combat is now a weighted dice roll instead of "stronger unit always wins".
     private void CalculateCombatLogic(Unit ourUnit, Unit enemyUnit)
     {
-        if (ourUnit.Strength > enemyUnit.Strength)
+        if (Random.value < GetWinChance(ourUnit, enemyUnit))
         {
             winner = ourUnit;
             loser = enemyUnit;
         }
-        else if (ourUnit.Strength < enemyUnit.Strength)
+        else
         {
             winner = enemyUnit;
             loser = ourUnit;
-        }
-        else//draw
-        {
-            int n = Random.Range(0, 2);
-
-            if (n == 0)
-            {
-                winner = ourUnit;
-                loser = enemyUnit;
-            }
-            else
-            {
-                winner = enemyUnit;
-                loser = ourUnit;
-            }
         }
     }
 
@@ -826,7 +919,7 @@ public class GameManager : MonoBehaviour
             foreach (LandUnit passenger in ship.Passengers)
             {
                 if (passenger == null) continue;
-                if (hex.UnitsInHex.Contains(passenger))
+                if (hex != null && hex.UnitsInHex.Contains(passenger))
                     hex.UnitsInHex.Remove(passenger);
 
                 faction.Units.Remove(passenger);
@@ -834,13 +927,24 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        if (hex.UnitsInHex.Contains(deadUnit))
+        if (hex != null && hex.UnitsInHex.Contains(deadUnit))
             hex.UnitsInHex.Remove(deadUnit);
+
+        if (hex != null && hex.Labor == deadUnit)
+            hex.Labor = null;
 
         faction.Units.Remove(deadUnit);
 
+        bool wasSelected = deadUnit == curUnit;
+
         if (deadUnit.gameObject != null)
             Destroy(deadUnit.gameObject);
+
+        if (wasSelected)
+        {
+            curUnit = null;
+            if (playerTurn) SelectPlayerFirstUnit();
+        }
     }
 
     private void ShowMilitaryResultDialog(Unit winner, Unit loser)
@@ -893,6 +997,7 @@ public class GameManager : MonoBehaviour
             combatants.Contains(attacker) || combatants.Contains(defender)) return;
         combatants.Add(attacker);
         combatants.Add(defender);
+        attacker.MovePoint = 0; // attacking ends the unit's turn (was unlimited attacks)
         DialogManager.instance.CombatAnalysisInit(attacker, defender);
 
         if (attacker.Faction == playerFaction || defender.Faction == playerFaction)
@@ -1013,10 +1118,16 @@ public class GameManager : MonoBehaviour
     {
         foreach (LandUnit unit in ship.Passengers)
         {
+            if (unit == null) continue;
             //ArriveAtPort
+            unit.CurHex = hex;
+            unit.CurPos = hex.Pos;
+            unit.transform.position = hex.Pos;
+            if (!hex.UnitsInHex.Contains(unit)) hex.UnitsInHex.Add(unit);
             unit.UnitStatus = UnitStatus.None;
             unit.ChangeStatusIcon();
-            gameObject.transform.parent = faction.UnitParent.transform;
+            // BUGFIX: this used to reparent the GameManager itself instead of the unit.
+            unit.transform.SetParent(faction.UnitParent.transform, true);
             unit.TransportShip = null;
         }
         ship.Passengers.Clear();

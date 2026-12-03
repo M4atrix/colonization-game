@@ -20,17 +20,7 @@ public class StockDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDra
     private Transform iconParent;
     public Transform IconParent { get { return iconParent; } set { iconParent = value; } }
 
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        
-    }
+    private bool dragging;
 
     public void StockDragInit(StockSlot slot)
     {
@@ -40,12 +30,7 @@ public class StockDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDra
 
     public void StockDragSetQuantity()
     {
-        int qnty = 0;
-
-        if (stockSlot.Quantity >= 100)
-            qnty = 100;
-        else
-            qnty = stockSlot.Quantity;
+        int qnty = Mathf.Clamp(stockSlot.Quantity, 0, 100);
 
         stockSlot.UpdateQuantityStock(-qnty);
 
@@ -59,6 +44,7 @@ public class StockDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDra
         transform.SetParent(transform.root);
         transform.SetAsLastSibling();
         image.raycastTarget = false;
+        dragging = true;
 
         StockDragSetQuantity();
     }
@@ -71,11 +57,27 @@ public class StockDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDra
 
     public void OnEndDrag(PointerEventData eventData)
     {
+        if (!dragging)
+            return;
+        dragging = false;
+
         //Debug.Log("End Drag");
         transform.SetParent(iconParent);
         image.raycastTarget = true;
         transform.position = stockSlot.Image.transform.position;
 
-        stockSlot.UpdateQuantityStock(cargo.Quantity);
+        // Return whatever was not loaded onto a ship.
+        if (cargo != null && cargo.Quantity > 0)
+            stockSlot.UpdateQuantityStock(cargo.Quantity);
+
+        if (UIManager.instance.InEurope && EuropeManager.instance != null)
+        {
+            EuropeManager.instance.UpdateEuropePrice(stockSlot.ProductId);
+            UIManager.instance.RefreshEuropeStockTexts();
+        }
+        else
+        {
+            stockSlot.UpdateStockText();
+        }
     }
 }

@@ -82,20 +82,32 @@ public class DialogManager : MonoBehaviour
         dialogs[2].ToDeclareWarQuestion(GameManager.instance.CurForeignFaction);
     }
 
+    // The army dialog's OK button is wired to AttackAfterDeclareWar in the scene, and the
+    // same dialog is reused for combat results. Without this flag every "OK" on a combat
+    // report launched another attack on the last war target.
+    private bool pendingWarAttack;
+
     public void LetsDeclareWarOnThem()//Map with Yes (Declare war on them) button
     {
+        if (GameManager.instance.CurForeignFaction == null) return;
         GameManager.instance.CurForeignFaction.AtPeaceWithPlayer = false;
+        pendingWarAttack = true;
         dialogs[2].YouHaveDeclaredWarByAttack(GameManager.instance.CurForeignFaction);
     }
 
     public void AttackAfterDeclareWar()
     {
         ToggleArmyDialog(false);
-        if (GameManager.instance.CurTarget != null)
-        {
-            Unit defender = GameManager.instance.CurTarget;
-            GameManager.instance.CurUnit.AttackUnit(defender.CurHex, defender);
-        }
+        if (!pendingWarAttack)
+            return;
+        pendingWarAttack = false;
+
+        Unit defender = GameManager.instance.CurTarget;
+        Unit attacker = GameManager.instance.CurUnit;
+        GameManager.instance.CurTarget = null;
+        if (defender != null && attacker != null && attacker.Faction == GameManager.instance.PlayerFaction
+            && GameManager.instance.CheckIfHexIsAdjacent(attacker.CurHex, defender.CurHex))
+            attacker.AttackUnit(defender.CurHex, defender);
     }
 
     public void ShowArmyCombatResult(Unit winner, Unit loser)
@@ -156,8 +168,16 @@ public class DialogManager : MonoBehaviour
     public void ShowFirstKingQuestDialogText()
     {
         ToggleKingDialog(true);
-        string text = "Establish few colonies and sell these raw materials to our market: <color=yellow>Sugar</color>," +
-            " <color=yellow>Tobacco</color> and <color=yellow>Cotton</color>.";
+        string text = "Establish few colonies and sell these raw materials to our market: " +
+            $"<color=yellow>{EuropeManager.QUEST_AMOUNT} Sugar</color>, <color=yellow>{EuropeManager.QUEST_AMOUNT} Tobacco</color> " +
+            $"and <color=yellow>{EuropeManager.QUEST_AMOUNT} Cotton</color>. The Crown will reward you with " +
+            $"<color=yellow>{EuropeManager.QUEST_REWARD} gold</color>.";
+        dialogs[5].ShowNotiText(text);
+    }
+
+    public void ShowKingMessage(string text)
+    {
+        ToggleKingDialog(true);
         dialogs[5].ShowNotiText(text);
     }
     #endregion
@@ -194,6 +214,25 @@ public class DialogManager : MonoBehaviour
     {
         ToggleColonyDialog(true);
         dialogs[6].NotifyAboutBuildingSettlement();
+    }
+
+    public void ShowColonyMessage(string text)
+    {
+        ToggleColonyDialog(true);
+        dialogs[6].ShowNotiText(text);
+    }
+
+    public void ShowColonyGrowthText(int food)
+    {
+        ShowColonyMessage($"Your colony stored <color=yellow>{food} food</color> and a new " +
+            $"<color=yellow>Free Colonist</color> has been born! Open the colony to put them to work.");
+    }
+
+    public void ShowTradeMessage(string text)
+    {
+        dialogs[7].gameObject.SetActive(true);
+        dialogs[7].ShowNotiText(text);
+        dialogs[7].SetOkayAction(() => ToggleTradeDialog(false));
     }
     #endregion
 

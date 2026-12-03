@@ -18,11 +18,28 @@ public class Dialog : MonoBehaviour
         notiText.enableAutoSizing=true;notiText.fontSizeMin=22;notiText.fontSizeMax=34;
         notiText.alignment=TextAlignmentOptions.TopLeft;notiText.raycastTarget=false;
         LayoutChoice(btnYes,-130);LayoutChoice(btnNo,-225);LayoutChoice(btnOkay,-190);
+        // Opaque panel so the map no longer shows through the message text.
+        var panel=GetComponent<Image>();
+        if(panel!=null){panel.color=new Color(UIPolish.Ink.r,UIPolish.Ink.g,UIPolish.Ink.b,1f);Frame(gameObject,.7f);}
+        // The old text/answer backgrounds no longer line up with the new regions.
+        foreach(var name in new[]{"NotiPanel","AnswerPanel"})
+        {
+            var old=transform.Find(name);
+            if(old!=null&&old.TryGetComponent(out Image oldImage))oldImage.enabled=false;
+        }
+    }
+    static void Frame(GameObject go,float alpha)
+    {
+        var o=go.GetComponent<Outline>()??go.AddComponent<Outline>();
+        o.effectColor=new Color(UIPolish.Gold.r,UIPolish.Gold.g,UIPolish.Gold.b,alpha);o.effectDistance=new Vector2(2,-2);
     }
     void LayoutChoice(Button button,float y)
     {
         if(button==null)return;
         Place((RectTransform)button.transform,transform,170,y,760,75);
+        // Replies looked like plain text; give them a visible button body.
+        var body=button.GetComponent<Image>();
+        if(body!=null){body.color=UIPolish.InkLight;Frame(button.gameObject,.85f);}
         foreach(var label in button.GetComponentsInChildren<TMP_Text>(true))
         {
             var r=label.rectTransform;r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;
@@ -105,6 +122,13 @@ public class Dialog : MonoBehaviour
         
     }
 
+    public void SetOkayAction(UnityEngine.Events.UnityAction action)
+    {
+        if (btnOkay == null) return;
+        btnOkay.onClick.RemoveAllListeners();
+        if (action != null) btnOkay.onClick.AddListener(action);
+    }
+
     public void DialogGoToEuropeInit(DialogData data)
     {
         if (notiText != null)
@@ -115,20 +139,35 @@ public class Dialog : MonoBehaviour
 
         if (noText != null)
             noText.text = data.answers[1];
+
+        // The naval dialog is shared with naval combat reports, which hide Yes/No.
+        // Without re-enabling them the "Sail to Europe?" question had no answer buttons.
+        if (btnYes != null)
+            btnYes.gameObject.SetActive(true);
+
+        if (btnNo != null)
+            btnNo.gameObject.SetActive(true);
+
+        if (btnOkay != null)
+            btnOkay.gameObject.SetActive(false);
     }
 
     public void DialogCombatAnalysisInit(Unit attacker, Unit defender)
     {
         //Debug.Log(attackerFactionImage);
+        float a = GameManager.GetCombatStrength(attacker, false);
+        float d = GameManager.GetCombatStrength(defender, true);
+        int chance = Mathf.RoundToInt(GameManager.GetWinChance(attacker, defender) * 100f);
+
         attackerFactionImage.sprite = attacker.Faction.ShieldIcon;
         attackerImage[0].sprite = attacker.UnitSprite.sprite;
         attackerNameText[0].text = attacker.UnitName;
-        attackerStrText[0].text = attacker.Strength.ToString();
+        attackerStrText[0].text = $"{a:0.#}  ({chance}%)";
 
         defenderFactionImage.sprite = defender.Faction.ShieldIcon;
         defenderImage[0].sprite = defender.UnitSprite.sprite;
         defenderNameText[0].text = defender.UnitName;
-        defenderStrText[0].text = defender.Strength.ToString();
+        defenderStrText[0].text = d > defender.Strength ? $"{d:0.#} (+terrain)" : $"{d:0.#}";
     }
 
     public void DialogCombatResultInit(Unit winner, Unit loser)
@@ -147,8 +186,8 @@ public class Dialog : MonoBehaviour
         if (btnOkay != null)
         {
             btnOkay.gameObject.SetActive(true);
-            btnOkay.onClick.RemoveAllListeners();
-            btnOkay.onClick.AddListener(() => dialogMgr.ToggleArmyDialog(false));
+            // Close *this* dialog (naval/scout reports used to close the army dialog instead).
+            SetOkayAction(() => gameObject.SetActive(false));
         }
     }
 
@@ -220,8 +259,9 @@ public class Dialog : MonoBehaviour
         if (btnOkay != null)
         {
             btnOkay.gameObject.SetActive(true);
-            btnOkay.onClick.RemoveAllListeners();
-            btnOkay.onClick.AddListener(() => dialogMgr.AttackAfterDeclareWar());
+            // Refusing a treaty just closes the dialog; it used to fire an attack at
+            // whatever stale target was remembered from an earlier war declaration.
+            SetOkayAction(null);
         }
     }
 

@@ -68,10 +68,16 @@ public class UnitDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
             return;
 
         iconParent = transform.parent;
+        dragStartParent = iconParent;
+        RectTransform rt = transform as RectTransform;
+        if (rt != null) dragStartAnchored = rt.anchoredPosition;
         transform.SetParent(transform.root);
         transform.SetAsLastSibling();
         unitImage.raycastTarget = false;
     }
+
+    private Transform dragStartParent;
+    private Vector2 dragStartAnchored;
 
     public void OnDrag(PointerEventData eventData)
     {
@@ -88,6 +94,13 @@ public class UnitDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
 
         transform.SetParent(iconParent);
         unitImage.raycastTarget = true;
+
+        // Dropped on nothing: snap back to where it came from instead of floating
+        // wherever the mouse was released.
+        RectTransform rt = transform as RectTransform;
+        if (rt != null && iconParent == dragStartParent && iconParent != null
+            && iconParent.GetComponent<LayoutGroup>() == null)
+            rt.anchoredPosition = dragStartAnchored;
     }
 
     public void QuitOldTerrainSlot()

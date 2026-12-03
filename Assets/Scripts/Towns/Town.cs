@@ -92,6 +92,11 @@ public class Town : MonoBehaviour, IPointerClickHandler
 
         if (eventData.button == PointerEventData.InputButton.Right)
         {
+            Unit cur = gameManager.CurUnit;
+            if (!gameManager.PlayerTurn || cur == null || cur.Faction != gameManager.PlayerFaction
+                || !gameManager.IsSelectableOnMap(cur) || cur.IsMoving)
+                return;
+
             //Debug.Log($"To Move Hex:{curHex.X}, {curHex.Y}");
             if (gameManager.CheckIfHexIsAdjacent(gameManager.CurUnit.CurHex, curHex))
             {
