@@ -30,7 +30,7 @@ public class Dialog : MonoBehaviour
     }
     static void Frame(GameObject go,float alpha)
     {
-        var o=go.GetComponent<Outline>()??go.AddComponent<Outline>();
+        if(!go.TryGetComponent(out Outline o))o=go.AddComponent<Outline>();
         o.effectColor=new Color(UIPolish.Gold.r,UIPolish.Gold.g,UIPolish.Gold.b,alpha);o.effectDistance=new Vector2(2,-2);
     }
     void LayoutChoice(Button button,float y)

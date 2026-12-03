@@ -168,6 +168,9 @@ public class UIManager : MonoBehaviour
     // Esc closes whichever full-screen panel is open (same as its Close button).
     public void CloseOpenPanel()
     {
+        // Close a pop-up first, then the screen behind it.
+        if (trainUnitPanel.activeSelf) { ToggleTrainPanel(false); return; }
+        if (purchaseShipPanel.activeSelf) { TogglePurchasePanel(false); return; }
         GameObject panel = townPanel.activeSelf ? townPanel : (inEurope ? europePanel : null);
         Transform exit = panel == null ? null : panel.transform.Find("NamePanel/ExitButton");
         Button button = exit == null ? null : exit.GetComponent<Button>();
@@ -770,6 +773,7 @@ public class UIManager : MonoBehaviour
 
     public void TogglePurchasePanel(bool flag)
     {
+        if (flag) trainUnitPanel.SetActive(false); // the two pop-ups overlapped
         purchaseShipPanel.SetActive(flag);
     }
 
@@ -891,6 +895,7 @@ public class UIManager : MonoBehaviour
 
     public void ToggleTrainPanel(bool flag)
     {
+        if (flag) purchaseShipPanel.SetActive(false);
         trainUnitPanel.SetActive(flag);
     }
 

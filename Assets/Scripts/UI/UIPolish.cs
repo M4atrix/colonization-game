@@ -118,6 +118,9 @@ public static class UIPolish
             ((RectTransform)buttons).anchoredPosition += new Vector2(0, 30);
             foreach (var b in buttons.GetComponentsInChildren<Button>(true)) StyleButton(b, null, 26);
         }
+        StylePicker(eu.Find("TrainPanel"));
+        StylePicker(eu.Find("PurchasePanel"));
+
         // The "1/4" figures on the goods bar had no legend.
         var market = eu.Find("ProductPanel");
         if (market != null && market.Find("PriceLegend") == null)
@@ -140,6 +143,57 @@ public static class UIPolish
         Section(units.Find("PortPanel"), "Ships in Port", "Click a ship, then drag goods to or from its hold");
         Section(units.Find("UnitPanel"), "Colonists on the Docks", "Drag a colonist onto a ship to board");
         eu.Find("NamePanel")?.SetAsLastSibling();
+    }
+
+    // Train / Purchase pop-ups: the list sat on light grey with cream text, the
+    // rows gave no hover feedback and the close "X" was white on white.
+    static void StylePicker(Transform picker)
+    {
+        if (picker == null) return;
+        var list = new Color(.17f, .22f, .18f, .98f);
+        var select = picker.Find("SelectPanel");
+        if (select != null)
+        {
+            if (select.TryGetComponent(out Image selectBg)) selectBg.color = list;
+            var scroll = select.Find("Scroll View");
+            if (scroll != null && scroll.TryGetComponent(out Image scrollBg)) scrollBg.color = list;
+            var bar = select.Find("Scroll View/Scrollbar Vertical");
+            if (bar != null)
+            {
+                if (bar.TryGetComponent(out Image track)) track.color = new Color(.08f, .10f, .09f, 1f);
+                var handle = bar.Find("Sliding Area/Handle");
+                if (handle != null && handle.TryGetComponent(out Image grip)) grip.color = new Color(Gold.r, Gold.g, Gold.b, .75f);
+            }
+        }
+
+        foreach (var row in picker.GetComponentsInChildren<Button>(true))
+        {
+            if (row.name == "ExitButton") continue;
+            var img = row.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = Color.white;
+                row.targetGraphic = img;
+                if (!img.TryGetComponent(out UnityEngine.UI.Outline o)) o = img.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                o.effectColor = new Color(Gold.r, Gold.g, Gold.b, .25f); o.effectDistance = new Vector2(0, -1.5f);
+            }
+            var c = row.colors;
+            c.normalColor = new Color(1, 1, 1, .03f);
+            c.highlightedColor = c.selectedColor = new Color(Gold.r, Gold.g, Gold.b, .22f);
+            c.pressedColor = new Color(Gold.r, Gold.g, Gold.b, .38f);
+            c.disabledColor = new Color(0, 0, 0, .35f);
+            c.colorMultiplier = 1; c.fadeDuration = .08f;
+            row.colors = c; row.transition = Selectable.Transition.ColorTint;
+            foreach (var t in row.GetComponentsInChildren<TMP_Text>(true))
+                t.color = t.name.StartsWith("Price") ? Gold : Cream;
+        }
+
+        var exit = picker.Find("LabelPanel/ExitButton") ?? picker.Find("ExitButton");
+        if (exit != null)
+        {
+            ((RectTransform)exit).sizeDelta = new Vector2(48, 40);
+            StyleButton(exit.GetComponent<Button>(), "X", 24);
+        }
     }
 
     static void StyleTown(Transform town)
@@ -172,7 +226,7 @@ public static class UIPolish
 
     static void Outline(GameObject go, float alpha)
     {
-        var o = go.GetComponent<UnityEngine.UI.Outline>() ?? go.AddComponent<UnityEngine.UI.Outline>();
+        if (!go.TryGetComponent(out UnityEngine.UI.Outline o)) o = go.AddComponent<UnityEngine.UI.Outline>();
         o.effectColor = new Color(Gold.r, Gold.g, Gold.b, alpha); o.effectDistance = new Vector2(1.5f, -1.5f);
     }
 }
